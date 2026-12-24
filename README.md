@@ -11,6 +11,8 @@ The code and results here are produced by Claude, an AI model, and are work in p
 ## Status (2026-12-24)
 
 **No feasible design yet, so the official score is still 0.** The paper's baseline is 0.431.
+The best entry in the [public leaderboard results](https://huggingface.co/datasets/proxima-fusion/constellaration-bench-results)
+is 0.7238 (submitted 2026-12-21, read 2026-12-24).
 
 Best shape so far, `results/2026-12-24_nfp3_infeasible.json`, evaluated at the
 leaderboard's high fidelity:
