@@ -16,7 +16,7 @@ LOGITS = [1.4435, 0.0, -1.0]
 
 
 def _eval(a):
-    return evaluator.evaluate(*a)
+    return evaluator.evaluate(a[0], a[1], a[2], base=a[3], res=a[4])
 
 
 def main():
@@ -26,10 +26,15 @@ def main():
     A("--aspect", type=float, default=11.85); A("--iota", type=float, default=0.232); A("--elong", type=float, default=6.8)
     A("--mirror", type=float, default=0.195); A("--gamma", type=float, default=0.009)
     A("--beta", type=float, default=0.0, help="target volume-averaged beta (0: keep pressure fixed)")
+    A("--ilo", type=float, default=0.0, help="keep the whole |iota|/nfp profile above this"); A("--ihi", type=float, default=9.0)
     A("--wmerc", type=float, default=0.0); A("--mmerc", type=float, default=0.02)
-    A("--wgamma", type=float, default=0.0); A("--minutes", type=float, default=9)
+    A("--wgamma", type=float, default=0.0); A("--wqi", type=float, default=1.0); A("--lmin", type=float, default=0.0, help="floor on L_gradB; avoids sharp edges")
+    A("--wspec", type=float, default=0.0, help="damping of high Fourier modes, keeps cold VMEC starts healthy")
+    A("--minutes", type=float, default=9)
     A("--workers", type=int, default=4); A("--fid", default="very_low_fidelity")
-    A("--mu", type=float, default=10.0); A("--alpha", type=float, default=0.6); A("--h", type=float, default=0.02)
+    A("--mu", type=float, default=10.0); A("--debug", action="store_true"); A("--alpha", type=float, default=0.6); A("--h", type=float, default=0.02)
+    A("--res", type=int, default=0, help="VMEC modes for the residual and trial steps (10 = scorer); Jacobians stay at the cheap resolution")
+    A("--jres", type=int, default=0, help="VMEC modes for the Jacobian"); A("--reuse", type=int, default=0, help="steps between Jacobians (Broyden updates)"); A("--wmir", type=float, default=1.0)
     a = p.parse_args(); t0 = time.time()
     if os.path.exists(a.init):
         d = json.load(open(a.init)); b = d.get("boundary", d); pr = d.get("pressure")
@@ -57,57 +62,109 @@ def main():
         r = np.zeros(mask.shape); z = np.zeros(mask.shape); r[0, n] = 1; r[mask] = x[:nb // 2]; z[mask] = x[nb // 2:nb]
         return json.dumps({"boundary": {"r_cos": r.tolist(), "z_sin": z.tolist(), "n_field_periods": nfp, "is_stellarator_symmetric": True},
                            "pressure": {"axis_pressure": float(np.exp(x[nb])) if free_p else pr["axis_pressure"], "gradient_logits": pr["gradient_logits"]}})
-    rr = (1 + a.mirror) / (1 - a.mirror); wB2 = 60. ** 2 / 10
-    wc = np.array([300., 300., 30., 200. if free_p else 0., 20. * a.wgamma])
+    rr = (1 + a.mirror) / (1 - a.mirror); wB2 = 60. ** 2 / 10 * a.wmir
+    wc = np.array([300., 300., 300., 200. if free_p else 0., 20. * a.wgamma, 20. if a.lmin else 0., 60. if a.ilo else 0., 200. if a.ihi < 9 else 0.])
 
     def viol(c):  # scalar limits, normalised
         return np.maximum(0, np.array([c[0] / a.aspect - 1, 1 - c[1] / a.iota, c[2] / a.elong - 1,
-                                       1 - c[3] / max(a.beta, 1e-9), np.log(max(c[4], 1e-9) / a.gamma)]))
+                                       1 - c[3] / max(a.beta, 1e-9), np.log(max(c[4], 1e-9) / a.gamma), 1 - c[7] / max(a.lmin, 1e-9),
+                                       1 - c[8] / max(a.ilo, 1e-9), c[9] / a.ihi - 1]))
     # Mercier values span decades, so work with asinh(D / 0.1)
-    tm = lambda D: np.arcsinh((D - a.mmerc) / 0.1)
+    # Isolated one-surface spikes appear where iota happens to sit on a high-order
+    # rational; a tiny shape change moves them, so steps are judged on a running median.
+    def tm(D):
+        P = np.r_[D[0], D, D[-1]]
+        return np.arcsinh((np.median([P[:-2], P[1:-1], P[2:]], axis=0) - a.mmerc) / 0.1)
+
+    best = 0.0
+    def feasible(o):
+        c, B, D = o["c"], o["B"], o["mercier"]
+        soft = -1e-3 * np.log(np.exp(-(D - D.min()) / 1e-3).sum()) + D.min()  # conservative soft minimum
+        return (c[0] < 12 and c[1] >= .225 and c[2] <= 7 and c[4] < .01 and c[10] <= 1e-4
+                and (B.max() - B.min()) / (B.max() + B.min()) <= .2 and soft > 0)
+    mx = np.maximum(M, abs(N))[mask]; ws = a.wspec * np.r_[mx ** 4., mx ** 4., [0.] if free_p else []]
+
+    # Violations saturate (scale MC): a resonance crossing a few surfaces must not veto
+    # a step that improves everything else. Weights are refreshed every iteration.
+    MC = 0.4
+    def pm(t):
+        h2 = np.maximum(0, -t) ** 2
+        return (h2 / (1 + h2 / MC ** 2)).sum()
 
     def hinge(B, lo): return np.maximum(0, B - rr * lo), np.maximum(0, lo - B)
-    def cost(o):
+    def cost(o, y=None):
         if o is None: return np.inf
         hB = min(sum((h ** 2).sum() for h in hinge(o["B"], l)) for l in np.linspace(o["B"].min(), 1, 80))
-        return (.5e4 * float((o["r"].astype(float) ** 2).sum()) + .5 * wB2 * hB + .5 * ((wc * viol(o["c"])) ** 2).sum()
-                + .5 * a.wmerc * (np.maximum(0, -tm(o["mercier"])) ** 2).sum())
+        return (.5e4 * a.wqi * float((o["r"].astype(float) ** 2).sum()) + .5 * wB2 * hB + .5 * ((wc * viol(o["c"])) ** 2).sum()
+                + .5 * a.wmerc * pm(tm(o["mercier"]))
+                + .5 * (ws * (x if y is None else y) ** 2).sum())
+
+    def terms(r2, B, c, m):  # contribution of each group to the cost
+        hB = min(sum((h ** 2).sum() for h in hinge(B, l)) for l in np.linspace(B.min(), 1, 80))
+        return np.round([.5e4 * a.wqi * r2, .5 * wB2 * hB, .5 * ((wc * viol(c)) ** 2).sum(), .5 * a.wmerc * pm(m)], 3).tolist()
 
     with ProcessPoolExecutor(a.workers, mp_context=mp.get_context("forkserver")) as ex:
-        run = lambda xs: list(ex.map(_eval, [(dj(y), a.fid, a.wgamma > 0) for y in xs]))
+        run = lambda xs, res=a.res: list(ex.map(_eval, [(dj(y), a.fid, a.wgamma > 0, dj(x), res) for y in xs]))
         cur = run([x])[0]; mu = a.mu; it = 0
         if cur is None: raise SystemExit("seed does not converge")
         def show(tag):
             c = cur["c"]; B = cur["B"]
-            print(f"{tag} t={time.time()-t0:4.0f} cost={cost(cur):.5g} lqi={np.log10((cur['r'].astype(float)**2).sum()):.3f} "
-                  f"mir={(B.max()-B.min())/(B.max()+B.min()):.4f} A={c[0]:.2f} iota={c[1]:.4f} el={c[2]:.2f} beta={c[3]:.4f} "
-                  f"gam={c[4]:.4f} pk={c[5]:.2f} well={c[6]:.3f} L={c[7]:.2f} mercmin={cur['mercier'].min():.3f} mu={mu:.0e}", flush=True)
+            print(f"{tag} t={time.time()-t0:4.0f} cost={cost(cur):.5g} lqi={np.log10(c[10]):.3f}(s{np.log10((cur['r'].astype(float)**2).sum()):.3f}) "
+                  f"mir={(B.max()-B.min())/(B.max()+B.min()):.4f} A={c[0]:.2f} iota={c[1]:.4f}[{c[8]:.3f},{c[9]:.3f}] el={c[2]:.2f} beta={c[3]:.4f} "
+                  f"gam={c[4]:.4f} pk={c[5]:.2f} well={c[6]:.3f} L={c[7]:.2f} merc={cur['mercier'].min():.2f}/{np.median(cur['mercier']):.3f}/{(cur['mercier']<0).sum()} mu={mu:.0e}", flush=True)
         show("  0")
-        while (time.time() - t0) / 60 < a.minutes:
+        def jacobian():
             Jr = np.zeros((k, cur["r"].size), np.float32); JB = np.zeros((cur["B"].size, k))
-            Jc = np.zeros((8, k)); Jm = np.zeros((len(cur["mercier"]), k)); bad = 0
-            for i, o in enumerate(ex.map(_eval, [(dj(x + a.h * S[j] * np.eye(k)[j]), a.fid, a.wgamma > 0) for j in range(k)])):
+            Jc = np.zeros((11, k)); bad = 0
+            ref = run([x], a.jres)[0] if a.res != a.jres else cur
+            Jm = np.zeros((len(ref["mercier"]), k))
+            for i, o in enumerate(ex.map(_eval, [(dj(x + a.h * S[j] * np.eye(k)[j]), a.fid, a.wgamma > 0, dj(x), a.jres) for j in range(k)])):
                 if o is None: bad += 1; continue
-                Jr[i] = (o["r"] - cur["r"]) / a.h; JB[:, i] = (o["B"] - cur["B"]) / a.h
-                Jc[:, i] = (o["c"] - cur["c"]) / a.h; Jm[:, i] = (tm(o["mercier"]) - tm(cur["mercier"])) / a.h
-            G = (Jr @ Jr.T).astype(float) * 1e4; g = (Jr @ cur["r"]).astype(float) * 1e4
-            lg = np.log(max(cur["c"][4], 1e-9)); m0 = tm(cur["mercier"])
+                Jr[i] = (o["r"] - ref["r"]) / a.h; JB[:, i] = (o["B"] - ref["B"]) / a.h
+                Jc[:, i] = (o["c"] - ref["c"]) / a.h; Jm[:, i] = (tm(o["mercier"]) - tm(ref["mercier"])) / a.h
+            # rows of the Mercier Jacobian spoiled by a spike of the cheap resolution: interpolate
+            D = ref["mercier"]; s_ = np.linspace(0, 1, len(D)); P = np.pad(D, 3, mode="edge")
+            med = np.median([P[i:i + len(D)] for i in range(7)], axis=0)
+            good = np.abs(D - med) <= 0.01 + 0.3 * np.abs(med)
+            Jm = np.stack([np.interp(np.linspace(0, 1, len(cur["mercier"])), s_[good], Jm[good, i]) for i in range(k)], axis=1)
+            return Jr, JB, Jc, Jm, bad
+        while (time.time() - t0) / 60 < a.minutes:
+            if it and it % (a.reuse + 1):
+                u = last[0]; q = u / (u @ u); o, p_ = cur, last[1]
+                Jr += np.outer(q, (o["r"] - p_["r"]) - u @ Jr).astype(np.float32); JB += np.outer(o["B"] - p_["B"] - JB @ u, q)
+                Jc += np.outer(o["c"] - p_["c"] - Jc @ u, q); Jm += np.outer(tm(o["mercier"]) - tm(p_["mercier"]) - Jm @ u, q)
+            else: Jr, JB, Jc, Jm, bad = jacobian()
+            G = (Jr @ Jr.T).astype(float) * 1e4 * a.wqi; g = (Jr @ cur["r"]).astype(float) * 1e4 * a.wqi
+            G += np.diag(ws * S ** 2); g += ws * S * x
+            lg = np.log(max(cur["c"][4], 1e-9)); m0 = tm(cur["mercier"]); wm = a.wmerc / (1 + np.maximum(0, -m0) ** 2 / MC ** 2) ** 2
 
             def model(v, mu):
                 u, lo = v[:k], v[k]; hh, hl = hinge(cur["B"] + JB @ u, lo); c = cur["c"] + Jc @ u
                 dl = Jc[4] / max(cur["c"][4], 1e-9); c[4] = np.exp(min(lg + dl @ u, 5)); vc = viol(c)
-                D = np.vstack([Jc[0] / a.aspect, -Jc[1] / a.iota, Jc[2] / a.elong, -Jc[3] / max(a.beta, 1e-9), dl])
+                D = np.vstack([Jc[0] / a.aspect, -Jc[1] / a.iota, Jc[2] / a.elong, -Jc[3] / max(a.beta, 1e-9), dl, -Jc[7] / max(a.lmin, 1e-9), -Jc[8] / max(a.ilo, 1e-9), Jc[9] / a.ihi])
                 hm = np.maximum(0, -(m0 + Jm @ u))
-                f = g @ u + .5 * u @ G @ u + .5 * wB2 * ((hh ** 2).sum() + (hl ** 2).sum()) + .5 * ((wc * vc) ** 2).sum() + .5 * a.wmerc * (hm ** 2).sum() + .5 * mu * u @ u
-                gu = g + G @ u + wB2 * (JB.T @ (hh - hl)) + D.T @ (wc ** 2 * vc) - a.wmerc * (Jm.T @ hm) + mu * u
+                f = g @ u + .5 * u @ G @ u + .5 * wB2 * ((hh ** 2).sum() + (hl ** 2).sum()) + .5 * ((wc * vc) ** 2).sum() + .5 * (wm * hm ** 2).sum() + .5 * mu * u @ u
+                gu = g + G @ u + wB2 * (JB.T @ (hh - hl)) + D.T @ (wc ** 2 * vc) - Jm.T @ (wm * hm) + mu * u
                 return f, np.r_[gu, wB2 * (-rr * hh.sum() + hl.sum())]
             ok = False
             for _ in range(3):
-                mus = [mu * .03, mu * .2, mu, mu * 8]
+                mus = [mu * .1, mu * .4, mu * 1.5, mu * 6]
                 us = [minimize(model, np.r_[np.zeros(k), .8], args=(z,), jac=True, method="L-BFGS-B", options={"maxiter": 3000, "maxfun": 4000}).x[:k] for z in mus]
-                rs = run([x + S * u for u in us]); cs = [cost(o) for o in rs]; j = int(np.argmin(cs))
+                rs = run([x + S * u for u in us]); cs = [cost(o, x + S * u) for o, u in zip(rs, us)]
+                for u, o in zip(us, rs):
+                    if o is not None and feasible(o):
+                        print(f"  FEASIBLE (own estimate) beta={o['c'][3]:.5f} lqi={np.log10(o['c'][10]):.4f}", flush=True)
+                        if o["c"][3] > best: best = o["c"][3]; open(a.out + ".feasible", "w").write(dj(x + S * u))
+                if a.debug:
+                    json.dump([dict(mu=z, design=json.loads(dj(x + S * u)), mercier=None if o is None else o["mercier"].tolist()) for z, u, o in zip(mus, us, rs)], open(a.out + ".trials", "w"))
+                    print("  now", terms((cur["r"].astype(float) ** 2).sum(), cur["B"], cur["c"], m0))
+                    for z, u, o in zip(mus, us, rs):
+                        r2 = (cur["r"].astype(float) ** 2).sum() + (2 * (Jr @ cur["r"]).astype(float) @ u + u @ (Jr @ Jr.T).astype(float) @ u)
+                        c = cur["c"] + Jc @ u; c[4] = np.exp(lg + Jc[4] / cur["c"][4] @ u)
+                        print(f"  mu={z:.1e} |u|={np.linalg.norm(u):.3f} pred", terms(r2, cur["B"] + JB @ u, c, m0 + Jm @ u),
+                              "act", o and terms((o["r"].astype(float) ** 2).sum(), o["B"], o["c"], tm(o["mercier"])), flush=True); j = int(np.argmin(cs))
                 if cs[j] < cost(cur) * (1 - 1e-4):
-                    ok = True; x = x + S * us[j]; cur = rs[j]; mu = max(mus[j], 1e-4); break
+                    ok = True; last = (us[j], cur); x = x + S * us[j]; cur = rs[j]; mu = max(mus[j], 1e-4); break
                 mu *= 200
             it += 1; show(f"{it:3d}" + (f" bad={bad}" if bad else ""))
             with open(a.out, "w") as f: f.write(dj(x))

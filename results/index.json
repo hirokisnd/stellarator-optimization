@@ -1,0 +1,26 @@
+[
+ {
+  "file": "results/max_beta_nfp4_beta2p0.json",
+  "problem": "max_beta",
+  "feasible": false,
+  "score": 0.0,
+  "objective": 0.01999958670259072,
+  "failed_constraints": [
+   "log10_qi",
+   "max_elongation",
+   "mercier"
+  ],
+  "n_field_periods": 4
+ },
+ {
+  "file": "results/max_beta_nfp4_beta3p2.json",
+  "problem": "max_beta",
+  "feasible": false,
+  "score": 0.0,
+  "objective": 0.03160598952694718,
+  "failed_constraints": [
+   "mercier"
+  ],
+  "n_field_periods": 4
+ }
+]

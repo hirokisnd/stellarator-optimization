@@ -1,1 +1,5 @@
-constellaration==0.2.6
+# finite-beta problems exist only on the development branch so far
+constellaration @ git+https://github.com/proximafusion/constellaration@8c54bed
+vmecpp==0.9.5
+pandas
+pyarrow
