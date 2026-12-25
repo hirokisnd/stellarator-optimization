@@ -16,31 +16,36 @@ AI が読み込みやすいよう、結果はすべて JSON にまとめてい�
 
 ## Status (2026-12-25)
 
-**`results/max_beta_nfp4_beta2p0_multires.json` passes the benchmark's scorer: all 7 constraints met, score 0.02017
+**`results/max_beta_nfp4_beta2p0_margin.json` passes the benchmark's scorer: all 7 constraints met, score 0.02019
 (beta 2.0 %).** The score is from the benchmark's own evaluation, run locally with the workaround in `src/compat.py`.
 It has not been submitted to the leaderboard.
 
 How far the pass survives a change of numerical resolution (number of VMEC++ Fourier modes, 99 surfaces):
 
-| Modes | log10 QI (limit -4) | Negative Mercier surfaces (of 88) | Lowest Mercier value without spikes | Limits met |
-| --- | --- | --- | --- | --- |
-| 9 | -4.082 | 27 | -0.6913 | no |
-| 10 (scorer) | -4.153 | 0 | 0.0070 | yes |
-| 11 | -4.124 | 3 | 0.0051 | no |
-| 12 | -4.105 | 0 | 0.0036 | yes |
-| 13 | -4.098 | 1 | 0.0030 | no |
-| 14 | -4.120 | 0 | 0.0023 | yes |
-| 15 | -4.096 | 0 | 0.0011 | no |
-| 16 | -4.088 | 4 | 0.0005 | no |
+| Modes | log10 QI (limit -4) | Negative Mercier surfaces (of 88) | Lowest Mercier value without spikes | Same, `multires` design | Limits met |
+| --- | --- | --- | --- | --- | --- |
+| 9 | -4.021 | 28 | -0.6129 | -0.6913 | no |
+| 10 (scorer) | -4.082 | 0 | 0.0132 | 0.0070 | yes |
+| 11 | -4.069 | 2 | 0.0114 | 0.0051 | no |
+| 12 | -4.053 | 1 | 0.0111 | 0.0036 | no |
+| 13 | -4.010 | 1 | 0.0098 | 0.0030 | no |
+| 14 | -4.023 | 0 | 0.0092 | 0.0023 | yes |
+| 15 | -4.023 | 0 | 0.0083 | 0.0011 | yes |
+| 16 | -4.032 | 2 | 0.0079 | 0.0005 | no |
 
-QI holds at every resolution tried. Mercier stability does not: it passes at 10, 12 and 14 modes. At 11, 13 and 16 it fails on
-1-4 isolated surfaces, at 9 it fails broadly, and at 15 every surface is positive but the scorer's soft minimum is slightly negative.
-Without the spikes the lowest value is still positive from 10 modes up, but it shrinks steadily towards zero. This is therefore a
-valid benchmark entry and more robust than the earlier design, **not** a demonstration of Mercier stability.
+- QI holds at every resolution tried.
+- The smooth part of the Mercier profile now keeps a margin: it falls from 0.013 to 0.008 between 10 and 16 modes, while the
+  previous design (`multires`) fell almost to zero.
+- Isolated spikes remain. All limits are met at 10, 14 and 15 modes; at 11, 12, 13 and 16 one or two surfaces are negative.
+  Their positions differ between resolutions, which suggests a numerical origin, but this has not been proven.
+- At 9 modes the design fails on many surfaces.
+
+This is a valid benchmark entry with a better resolved margin, **not** a proof of Mercier stability.
 
 | Record | Beta | Constraints met | What fails (normalized violation) |
 | --- | --- | --- | --- |
-| `results/max_beta_nfp4_beta2p0_multires.json` | 2.02 % | **7 of 7** | nothing at the scorer's resolution; see the table above |
+| `results/max_beta_nfp4_beta2p0_margin.json` | 2.02 % | **7 of 7** | nothing at the scorer's resolution; see the table above |
+| `results/max_beta_nfp4_beta2p0_multires.json` | 2.02 % | **7 of 7** | nothing at the scorer's resolution; passes at 10, 12 and 14 modes |
 | `results/max_beta_nfp4_beta2p0_feasible.json` | 2.00 % | **7 of 7** | nothing at the scorer's resolution, fails at 9, 11 and 12 modes |
 | `results/max_beta_nfp4_beta2p0.json` | 2.00 % | 4 of 7 | QI 0.0007, elongation 0.0025, Mercier 0.0011 |
 | `results/max_beta_nfp4_beta3p2.json` | 3.16 % | 6 of 7 | Mercier 1.14: negative at every scored surface |
@@ -58,6 +63,7 @@ profile (s >= 0.1) > 0; mean Nemov Gamma_c < 0.01. An infeasible design scores 0
 | `src/gn.py` | Gauss-Newton optimizer on the whole QI residual vector plus pointwise mirror and Mercier terms |
 | `src/spikes.py` | separates isolated Mercier spikes from the smooth profile and measures their amplitude |
 | `src/evaluator.py` | hot-restarted VMEC++ evaluation returning residual vectors |
+| `src/check_resolutions.py` | repeats the evaluation with other numbers of Fourier modes |
 | `src/score.py` | the benchmark's own evaluation, printed as JSON |
 | `src/make_record.py` | merges design and score into `results/` |
 | `src/compat.py` | workaround: the scorer raises a validation error if VMEC++ restarted during a run |

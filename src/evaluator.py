@@ -118,7 +118,7 @@ def evaluate(design_json, fid="very_low_fidelity", gamma=True, times=None, base=
             vset = vset.model_copy(update={"n_poloidal_modes": mp, "max_toroidal_mode": nt_,
                                            "n_poloidal_grid_points": gt, "n_toroidal_grid_points": gz,
                                            "multigrid_steps": [
-                vs.VmecMultiGridStep(n_flux_surfaces=k, force_tolerance=1e-15, n_max_iterations=20000 if res else 8000) for k in (RADIAL_SCORER if res else RADIAL)]})
+                vs.VmecMultiGridStep(n_flux_surfaces=k, force_tolerance=1e-15, n_max_iterations=40000 if res else 8000) for k in (RADIAL_SCORER if res else RADIAL)]})
         eq = vu.vmecppwout_from_wout(_solve(d, vset, base).wout)
         t.append(time.time())
         key = (eq.nfp, eq.ns, eq.mpol, eq.ntor)
