@@ -67,8 +67,9 @@ def _solve(d, vset, base):
     steps = vset.multigrid_steps; last = steps[-1:]
     if base is None:
         return vmecpp.run(ind(d, steps), verbose=False, max_threads=1)
-    if _hot.get("key") != (base, vset.n_poloidal_modes, vset.max_toroidal_mode):
-        q = problems.Design.model_validate_json(base); old = _hot.get("out"); out = None
+    slot = _hot.setdefault((vset.n_poloidal_modes, vset.max_toroidal_mode, last[0].n_flux_surfaces), {})  # one per resolution
+    if slot.get("key") != base:
+        q = problems.Design.model_validate_json(base); old = slot.get("out"); out = None
         if old is not None:
             try:
                 out = vmecpp.run(ind(q, last), verbose=False, max_threads=1, restart_from=old)
@@ -76,10 +77,10 @@ def _solve(d, vset, base):
                 out = None
         if out is None:
             out = vmecpp.run(ind(q, steps), verbose=False, max_threads=1)
-        _hot.update(key=(base, vset.n_poloidal_modes, vset.max_toroidal_mode), out=out)
+        slot.update(key=base, out=out)
     if d.model_dump_json() == problems.Design.model_validate_json(base).model_dump_json():
-        return _hot["out"]
-    return vmecpp.run(ind(d, last), verbose=False, max_threads=1, restart_from=_hot["out"])
+        return slot["out"]
+    return vmecpp.run(ind(d, last), verbose=False, max_threads=1, restart_from=slot["out"])
 
 
 _hot = {}

@@ -22,6 +22,15 @@
   "n_field_periods": 4
  },
  {
+  "file": "results/max_beta_nfp4_beta2p0_multires.json",
+  "problem": "max_beta",
+  "feasible": true,
+  "score": 0.02016911648341104,
+  "objective": 0.02016911648341104,
+  "failed_constraints": [],
+  "n_field_periods": 4
+ },
+ {
   "file": "results/max_beta_nfp4_beta3p2.json",
   "problem": "max_beta",
   "feasible": false,

@@ -16,17 +16,32 @@ AI が読み込みやすいよう、結果はすべて JSON にまとめてい�
 
 ## Status (2026-12-25)
 
-**One design passes the benchmark's scorer: all 7 constraints met, score 0.02003 (beta 2.0 %).**
-The score is from the benchmark's own evaluation, run locally with the workaround in `src/compat.py`.
+**`results/max_beta_nfp4_beta2p0_multires.json` passes the benchmark's scorer: all 7 constraints met, score 0.02017
+(beta 2.0 %).** The score is from the benchmark's own evaluation, run locally with the workaround in `src/compat.py`.
 It has not been submitted to the leaderboard.
 
-**The pass depends on the numerical resolution.** With 9, 11 or 12 Fourier modes instead of the scorer's 10, the same
-shape has a QI residual 2-6 % over the limit and negative Mercier values on 30-41 surfaces. So this is a valid benchmark entry,
-but not evidence that the plasma is Mercier stable. The numbers are in the record under `resolution_check`.
+How far the pass survives a change of numerical resolution (number of VMEC++ Fourier modes, 99 surfaces):
+
+| Modes | log10 QI (limit -4) | Negative Mercier surfaces (of 88) | Lowest Mercier value without spikes | Limits met |
+| --- | --- | --- | --- | --- |
+| 9 | -4.082 | 27 | -0.6913 | no |
+| 10 (scorer) | -4.153 | 0 | 0.0070 | yes |
+| 11 | -4.124 | 3 | 0.0051 | no |
+| 12 | -4.105 | 0 | 0.0036 | yes |
+| 13 | -4.098 | 1 | 0.0030 | no |
+| 14 | -4.120 | 0 | 0.0023 | yes |
+| 15 | -4.096 | 0 | 0.0011 | no |
+| 16 | -4.088 | 4 | 0.0005 | no |
+
+QI holds at every resolution tried. Mercier stability does not: it passes at 10, 12 and 14 modes. At 11, 13 and 16 it fails on
+1-4 isolated surfaces, at 9 it fails broadly, and at 15 every surface is positive but the scorer's soft minimum is slightly negative.
+Without the spikes the lowest value is still positive from 10 modes up, but it shrinks steadily towards zero. This is therefore a
+valid benchmark entry and more robust than the earlier design, **not** a demonstration of Mercier stability.
 
 | Record | Beta | Constraints met | What fails (normalized violation) |
 | --- | --- | --- | --- |
-| `results/max_beta_nfp4_beta2p0_feasible.json` | 2.00 % | **7 of 7** | nothing at the scorer's resolution |
+| `results/max_beta_nfp4_beta2p0_multires.json` | 2.02 % | **7 of 7** | nothing at the scorer's resolution; see the table above |
+| `results/max_beta_nfp4_beta2p0_feasible.json` | 2.00 % | **7 of 7** | nothing at the scorer's resolution, fails at 9, 11 and 12 modes |
 | `results/max_beta_nfp4_beta2p0.json` | 2.00 % | 4 of 7 | QI 0.0007, elongation 0.0025, Mercier 0.0011 |
 | `results/max_beta_nfp4_beta3p2.json` | 3.16 % | 6 of 7 | Mercier 1.14: negative at every scored surface |
 
@@ -41,6 +56,7 @@ profile (s >= 0.1) > 0; mean Nemov Gamma_c < 0.01. An infeasible design scores 0
 | File | Purpose |
 | --- | --- |
 | `src/gn.py` | Gauss-Newton optimizer on the whole QI residual vector plus pointwise mirror and Mercier terms |
+| `src/spikes.py` | separates isolated Mercier spikes from the smooth profile and measures their amplitude |
 | `src/evaluator.py` | hot-restarted VMEC++ evaluation returning residual vectors |
 | `src/score.py` | the benchmark's own evaluation, printed as JSON |
 | `src/make_record.py` | merges design and score into `results/` |
@@ -60,6 +76,10 @@ python src/score.py design.json > score.json     # 2-4 minutes
 - The Mercier profile computed by VMEC++ has isolated spikes on single surfaces. Their position changes with the
   number of Fourier modes, so a profile that is clean at low resolution can fail at the scorer's
   (10 poloidal, 10 toroidal modes, 99 surfaces). Final steps must use the scorer's resolution.
+- A spike has the shape -a^2 / (i - x)^2 in the surface index i. The amplitude a varies smoothly with the plasma shape, so adding it
+  as a residual removed the spikes at the two resolutions it was applied to (10 and 14 modes).
+- An iota profile close to 1/4 per field period lowers the Mercier values near the axis at high resolution. Moving it from 0.235-0.246
+  to 0.226-0.237 fixed most of that.
 - Near the axis (s < 0.3) the Mercier value from 51 surfaces can even have the wrong sign compared with 99.
 - Gamma_c needs at least 51 surfaces (31 gave values about ten times too small in one design).
 - 2-3 % beta was easier to make Mercier stable than 1 %: the pressure deepens the magnetic well and lowers Gamma_c.
