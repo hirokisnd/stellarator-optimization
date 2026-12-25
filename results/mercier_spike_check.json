@@ -1,0 +1,385 @@
+{
+ "schema": "mercier-spike-check/1",
+ "design_file": "results/max_beta_nfp4_beta2p0_margin.json",
+ "question": "Are the isolated negative Mercier values reported by VMEC++ real instabilities?",
+ "answer": "Mostly numerical: at all 7 spike surfaces the independent check gives a positive value (3) or a value between -0.005 and -0.04 (4), against -0.0004 to -75 from the solver. Mercier stability is still not shown: rational surfaces iota = 12/13, 16/17 and 20/22 lie inside the plasma, the check is singular there, and the strength of that singularity does not converge up to 18 modes.",
+ "method": "src/mercier_check.py: parallel current from div J = 0 in straight-field-line angles, harmonics up to 32, on the VMEC++ equilibria of the same design; values are DMerc * phi_edge^2 on surfaces 10-97 of 98.",
+ "definitions": {
+  "iota": "total rotational transform (4 field periods)",
+  "far": "iota/nfp more than 4e-4 from the three rationals",
+  "relative_drive": "resonant harmonic of the source term over its largest harmonic, at the crossing",
+  "check_modes_up_to_16": "same check without harmonics above m, n = 16"
+ },
+ "solver_spikes": [
+  {
+   "modes": 11,
+   "surface": 18,
+   "iota": 0.94205,
+   "solver": -64.7569,
+   "check": -0.0378,
+   "check_modes_up_to_16": 0.1194,
+   "neighbours_solver": [
+    0.0794,
+    0.0674
+   ]
+  },
+  {
+   "modes": 11,
+   "surface": 52,
+   "iota": 0.93955,
+   "solver": -0.0978,
+   "check": -0.0047,
+   "check_modes_up_to_16": 0.0135,
+   "neighbours_solver": [
+    0.0021,
+    0.013
+   ]
+  },
+  {
+   "modes": 12,
+   "surface": 79,
+   "iota": 0.92055,
+   "solver": -0.0005,
+   "check": 0.0114,
+   "check_modes_up_to_16": 0.0115,
+   "neighbours_solver": [
+    0.0111,
+    0.0094
+   ]
+  },
+  {
+   "modes": 13,
+   "surface": 90,
+   "iota": 0.91019,
+   "solver": -0.0046,
+   "check": 0.0076,
+   "check_modes_up_to_16": 0.0106,
+   "neighbours_solver": [
+    0.0091,
+    0.0055
+   ]
+  },
+  {
+   "modes": 16,
+   "surface": 17,
+   "iota": 0.94267,
+   "solver": -75.0248,
+   "check": -0.0062,
+   "check_modes_up_to_16": 0.0643,
+   "neighbours_solver": [
+    0.0236,
+    0.0474
+   ]
+  },
+  {
+   "modes": 16,
+   "surface": 55,
+   "iota": 0.93772,
+   "solver": -0.0004,
+   "check": 0.0083,
+   "check_modes_up_to_16": 0.0085,
+   "neighbours_solver": [
+    0.0078,
+    0.0017
+   ]
+  },
+  {
+   "modes": 18,
+   "surface": 92,
+   "iota": 0.90881,
+   "solver": -0.3438,
+   "check": -0.0063,
+   "check_modes_up_to_16": 0.0079,
+   "neighbours_solver": [
+    0.002,
+    0.0039
+   ]
+  }
+ ],
+ "by_resolution": [
+  {
+   "modes": 10,
+   "solver_negative": [],
+   "check_negative_surfaces": 4,
+   "check_negative_far_from_rational": 0,
+   "surfaces_far": 57,
+   "solver_min_far": 0.0071,
+   "check_min_far": 0.0013,
+   "median_abs_rel_difference_far": 0.261,
+   "rational_crossings": {
+    "12/13": [
+     {
+      "s": 0.781,
+      "relative_drive": 0.0105
+     }
+    ],
+    "16/17": [
+     {
+      "s": 0.495,
+      "relative_drive": 0.000277
+     }
+    ],
+    "20/22": [
+     {
+      "s": 0.934,
+      "relative_drive": 0.011
+     }
+    ]
+   }
+  },
+  {
+   "modes": 11,
+   "solver_negative": [
+    {
+     "surface": 18,
+     "iota": 0.94205,
+     "value": -64.7569
+    },
+    {
+     "surface": 52,
+     "iota": 0.93955,
+     "value": -0.0978
+    }
+   ],
+   "check_negative_surfaces": 21,
+   "check_negative_far_from_rational": 1,
+   "surfaces_far": 58,
+   "solver_min_far": -0.0978,
+   "check_min_far": -0.0047,
+   "median_abs_rel_difference_far": 0.298,
+   "rational_crossings": {
+    "12/13": [
+     {
+      "s": 0.781,
+      "relative_drive": 0.00274
+     }
+    ],
+    "16/17": [
+     {
+      "s": 0.117,
+      "relative_drive": 0.00174
+     },
+     {
+      "s": 0.485,
+      "relative_drive": 0.00589
+     }
+    ],
+    "20/22": [
+     {
+      "s": 0.934,
+      "relative_drive": 0.0113
+     }
+    ]
+   }
+  },
+  {
+   "modes": 12,
+   "solver_negative": [
+    {
+     "surface": 79,
+     "iota": 0.92055,
+     "value": -0.0005
+    }
+   ],
+   "check_negative_surfaces": 7,
+   "check_negative_far_from_rational": 0,
+   "surfaces_far": 62,
+   "solver_min_far": -0.0005,
+   "check_min_far": 0.0082,
+   "median_abs_rel_difference_far": 0.144,
+   "rational_crossings": {
+    "12/13": [
+     {
+      "s": 0.781,
+      "relative_drive": 0.0019
+     }
+    ],
+    "16/17": [
+     {
+      "s": 0.485,
+      "relative_drive": 0.00359
+     }
+    ],
+    "20/22": [
+     {
+      "s": 0.934,
+      "relative_drive": 0.00388
+     }
+    ]
+   }
+  },
+  {
+   "modes": 13,
+   "solver_negative": [
+    {
+     "surface": 90,
+     "iota": 0.91019,
+     "value": -0.0046
+    }
+   ],
+   "check_negative_surfaces": 56,
+   "check_negative_far_from_rational": 34,
+   "surfaces_far": 62,
+   "solver_min_far": 0.0091,
+   "check_min_far": -0.0586,
+   "median_abs_rel_difference_far": 1.162,
+   "rational_crossings": {
+    "12/13": [
+     {
+      "s": 0.77,
+      "relative_drive": 0.0145
+     }
+    ],
+    "16/17": [
+     {
+      "s": 0.485,
+      "relative_drive": 0.0161
+     }
+    ],
+    "20/22": [
+     {
+      "s": 0.934,
+      "relative_drive": 0.00427
+     }
+    ]
+   }
+  },
+  {
+   "modes": 14,
+   "solver_negative": [],
+   "check_negative_surfaces": 20,
+   "check_negative_far_from_rational": 3,
+   "surfaces_far": 62,
+   "solver_min_far": 0.0092,
+   "check_min_far": -0.0355,
+   "median_abs_rel_difference_far": 0.203,
+   "rational_crossings": {
+    "12/13": [
+     {
+      "s": 0.77,
+      "relative_drive": 0.00426
+     }
+    ],
+    "16/17": [
+     {
+      "s": 0.485,
+      "relative_drive": 0.00246
+     }
+    ],
+    "20/22": [
+     {
+      "s": 0.934,
+      "relative_drive": 0.00646
+     }
+    ]
+   }
+  },
+  {
+   "modes": 15,
+   "solver_negative": [],
+   "check_negative_surfaces": 40,
+   "check_negative_far_from_rational": 25,
+   "surfaces_far": 64,
+   "solver_min_far": 0.0083,
+   "check_min_far": -0.0545,
+   "median_abs_rel_difference_far": 0.216,
+   "rational_crossings": {
+    "12/13": [
+     {
+      "s": 0.76,
+      "relative_drive": 0.00349
+     }
+    ],
+    "16/17": [
+     {
+      "s": 0.485,
+      "relative_drive": 0.00895
+     }
+    ],
+    "20/22": [
+     {
+      "s": 0.934,
+      "relative_drive": 0.00437
+     }
+    ]
+   }
+  },
+  {
+   "modes": 16,
+   "solver_negative": [
+    {
+     "surface": 17,
+     "iota": 0.94267,
+     "value": -75.0248
+    },
+    {
+     "surface": 55,
+     "iota": 0.93772,
+     "value": -0.0004
+    }
+   ],
+   "check_negative_surfaces": 9,
+   "check_negative_far_from_rational": 0,
+   "surfaces_far": 63,
+   "solver_min_far": -0.0004,
+   "check_min_far": 0.007,
+   "median_abs_rel_difference_far": 0.046,
+   "rational_crossings": {
+    "12/13": [
+     {
+      "s": 0.76,
+      "relative_drive": 0.000468
+     }
+    ],
+    "16/17": [
+     {
+      "s": 0.485,
+      "relative_drive": 0.000275
+     }
+    ],
+    "20/22": [
+     {
+      "s": 0.934,
+      "relative_drive": 0.000657
+     }
+    ]
+   }
+  },
+  {
+   "modes": 18,
+   "solver_negative": [
+    {
+     "surface": 92,
+     "iota": 0.90881,
+     "value": -0.3438
+    }
+   ],
+   "check_negative_surfaces": 10,
+   "check_negative_far_from_rational": 2,
+   "surfaces_far": 64,
+   "solver_min_far": 0.005,
+   "check_min_far": -0.002,
+   "median_abs_rel_difference_far": 0.061,
+   "rational_crossings": {
+    "12/13": [
+     {
+      "s": 0.76,
+      "relative_drive": 2.93e-05
+     }
+    ],
+    "16/17": [
+     {
+      "s": 0.485,
+      "relative_drive": 0.00367
+     }
+    ],
+    "20/22": [
+     {
+      "s": 0.934,
+      "relative_drive": 0.00267
+     }
+    ]
+   }
+  }
+ ]
+}

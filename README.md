@@ -37,10 +37,28 @@ How far the pass survives a change of numerical resolution (number of VMEC++ Fou
 - The smooth part of the Mercier profile now keeps a margin: it falls from 0.013 to 0.008 between 10 and 16 modes, while the
   previous design (`multires`) fell almost to zero.
 - Isolated spikes remain. All limits are met at 10, 14 and 15 modes; at 11, 12, 13 and 16 one or two surfaces are negative.
-  Their positions differ between resolutions, which suggests a numerical origin, but this has not been proven.
+  See the next section for what these spikes are.
 - At 9 modes the design fails on many surfaces.
 
 This is a valid benchmark entry with a better resolved margin, **not** a proof of Mercier stability.
+
+### Are the spikes real?
+
+Mostly not, but the design is not shown to be stable either. `src/mercier_check.py` computes the same criterion in a second way: the parallel
+current comes from div J = 0 in straight-field-line angles instead of VMEC++'s collocation solve for B_s. Data: `results/mercier_spike_check.json`.
+
+- **The solver's spikes are largely artefacts.** At the 7 surfaces where VMEC++ gave negative values (11 to 18 modes, down to -75), the check gives
+  a positive value at 3 and only -0.005 to -0.04 at the other 4. Those 4 lie close to a rational surface.
+- **Real singular surfaces exist, and the solver can miss them.** The iota profile crosses 12/13, 16/17 and 20/22 (= 10/11). Ideal theory with nested
+  surfaces gives an infinite negative value there unless the resonant harmonic vanishes. At 10 modes the solver shows none of this.
+- **Their strength is unresolved.** The resonant harmonic changes between 3e-5 and 2e-2 of the main one from 10 to 18 modes without a clear limit. At 13 and
+  15 modes the check is negative over wide regions for this reason; at 10, 12 and 16 modes it is positive everywhere away from the rationals.
+- At 16 modes, away from the rationals, the two methods agree to about 5 % (median); at 10 and 11 modes to 26-30 %, and at 13 modes they do not agree.
+
+Checked with a manufactured solution (`tests/test_mercier_check.py`, agreement to rounding error). Turning VMEC++'s force-balance option off (`lbsubs=False`) was
+also tried at 10 modes; it gave negative values almost everywhere and was not used, since it relies on less accurate radial differences.
+
+### Records
 
 | Record | Beta | Constraints met | What fails (normalized violation) |
 | --- | --- | --- | --- |
@@ -63,6 +81,7 @@ profile (s >= 0.1) > 0; mean Nemov Gamma_c < 0.01. An infeasible design scores 0
 | `src/gn.py` | Gauss-Newton optimizer on the whole QI residual vector plus pointwise mirror and Mercier terms |
 | `src/spikes.py` | separates isolated Mercier spikes from the smooth profile and measures their amplitude |
 | `src/evaluator.py` | hot-restarted VMEC++ evaluation returning residual vectors |
+| `src/mercier_check.py` | second, independent evaluation of the Mercier criterion from a VMEC++ `wout` file |
 | `src/check_resolutions.py` | repeats the evaluation with other numbers of Fourier modes |
 | `src/score.py` | the benchmark's own evaluation, printed as JSON |
 | `src/make_record.py` | merges design and score into `results/` |
